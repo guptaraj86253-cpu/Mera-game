@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mera 3D Car Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #090d16; color: #f8fafc; font-family: system-ui, sans-serif; }
+    .screen { position: fixed; inset: 0; display: none; flex-direction: column; justify-content: center; align-items: center; padding: 20px; gap: 14px; background: radial-gradient(circle at top, #172554, #090d16 70%); }
+    .screen.active { display: flex; }
+    .card { width: 100%; max-width: 420px; background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    h1 { font-size: 1.4rem; text-align: center; }
+    input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 1rem; }
+    .cars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .car-opt { padding: 10px 6px; border-radius: 10px; border: 2px solid #334155; background: #0f172a; text-align: center; font-size: 0.85rem; cursor: pointer; }
+    .car-opt.selected { border-color: #38bdf8; background: #0c4a6e; }
+    button { padding: 12px 14px; border: 0; border-radius: 12px; font-weight: 700; font-size: 0.95rem; cursor: pointer; }
+    .primary { background: #38bdf8; color: #090d16; }
+    .secondary { background: #1e293b; color: #f8fafc; border: 1px solid #334155; }
+
+    #gameWrap { position: fixed; inset: 0; display: none; }
+    #gameWrap.active { display: block; }
+    canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+
+    .hud { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 5; }
+    .pill { background: rgba(9, 13, 22, 0.75); border: 1px solid rgba(255,255,255,0.15); padding: 6px 10px; border-radius: 999px; font-size: 0.8rem; pointer-events: auto; }
+    .hud-btns { display: flex; gap: 6px; pointer-events: auto; }
+    .hud-btns button { padding: 7px 10px; font-size: 0.8rem; background: rgba(15,23,42,0.85); color: #fff; border: 1px solid #475569; }
+
+    .controls { position: fixed; left: 12px; right: 12px; bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; z-index: 6; pointer-events: none; }
+    .pad { display: flex; gap: 10px; pointer-events: auto; }
+    .ctrl-btn { width: 68px; height: 68px; border-radius: 16px; background: rgba(15, 23, 42, 0.82); color: #fff; border: 2px solid rgba(56, 189, 248, 0.55); font-size: 0.9rem; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+    .ctrl-btn.gas { border-color: #22c55e; background: rgba(20, 83, 45, 0.75); height: 82px; width: 82px; }
+    .ctrl-btn.rev { border-color: #f97316; background: rgba(124, 45, 18, 0.75); }
+    .ctrl-btn.active { transform: scale(0.95); filter: brightness(1.3); }
+
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+    .modal.open { display: flex; }
+    #mapCanvas { width: 260px; height: 260px; border-radius: 12px; border: 1px solid #38bdf8; background: #0b1220; align-self: center; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. NAME SCREEN -->
+  <section id="nameScreen" class="screen active">
+    <div class="card">
+      <h1>Apna Naam Likho</h1>
+      <input id="playerName" type="text" maxlength="18" placeholder="Jaise: Rahul" />
+      <button class="primary" id="toGarageBtn">Aage Badho</button>
+    </div>
+  </section>
+
+  <!-- 2. GARAGE SCREEN -->
+  <section id="garageScreen" class="screen">
+    <div class="card">
+      <h1>Garage — <span id="greetName">Driver</span></h1>
+      <div class="cars" id="carList">
+        <div class="car-opt selected" data-car="Sport" data-color="#ef4444" data-speed="1.15">Sport Red</div>
+        <div class="car-opt" data-car="Drift" data-color="#38bdf8" data-speed="1.05">Drift Blue</div>
+        <div class="car-opt" data-car="SUV" data-color="#eab308" data-speed="0.95">SUV Gold</div>
+      </div>
+      <button class="primary" id="startDriveBtn">Drive Shuru Karo</button>
+      <button class="secondary" id="backNameBtn">Naam Badlo</button>
+    </div>
+  </section>
+
+  <!-- 3. GAME SCREEN -->
+  <div id="gameWrap">
+    <canvas id="gameCanvas"></canvas>
+    <div class="hud">
+      <div class="pill"><b id="hudName">Driver</b> · <span id="hudSpeed">0</span> km/h · Score <b id="hudScore">0</b></div>
+      <div class="hud-btns">
+        <button id="openMapBtn">Map</button>
+        <button id="openSettingsBtn">Settings</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="pad">
+        <button class="ctrl-btn" id="btnLeft">◀<span>Left</span></button>
+        <button class="ctrl-btn" id="btnRight">▶<span>Right</span></button>
+      </div>
+      <div class="pad">
+        <button class="ctrl-btn rev" id="btnRev">▼<span>PEECHE</span></button>
+        <button class="ctrl-btn gas" id="btnGas">▲<span>AAGE</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP MODAL -->
+  <div id="mapModal" class="modal">
+    <div class="card">
+      <h1>Bada Map</h1>
+      <canvas id="mapCanvas" width="260" height="260"></canvas>
+      <button class="primary" id="closeMapBtn">Band Karo</button>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsModal" class="modal">
+    <div class="card">
+      <h1>Settings</h1>
+      <label>Traffic Density</label>
+      <select id="trafficSelect">
+        <option value="low">Kam</option>
+        <option value="med" selected>Medium</option>
+        <option value="high">Zyada</option>
+      </select>
+      <button class="secondary" id="garageFromGameBtn">Garage Mein Jao</button>
+      <button class="primary" id="closeSettingsBtn">Save & Resume</button>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      name: "Driver",
+      car: "Sport",
+      color: "#ef4444",
+      speedMult: 1.15,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      score: 0,
+      traffic: [],
+      trafficMode: "med"
+    };
+    const input = { left: false, right: false, gas: false, rev: false };
+
+    const showScreen = (id) => {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+    };
+
+    document.getElementById("toGarageBtn").onclick = () => {
+      const val = document.getElementById("playerName").value.trim();
+      state.name = val || "Driver";
+      document.getElementById("greetName").textContent = state.name;
+      showScreen("garageScreen");
+    };
+
+    document.getElementById("backNameBtn").onclick = () => showScreen("nameScreen");
+
+    document.querySelectorAll(".car-opt").forEach(el => {
+      el.onclick = () => {
+        document.querySelectorAll(".car-opt").forEach(c => c.classList.remove("selected"));
+        el.classList.add("selected");
+        state.car = el.dataset.car;
+        state.color = el.dataset.color;
+        state.speedMult = parseFloat(el.dataset.speed);
+      };
+    });
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resize() {
+      canvas.width = window.innerWidth * devicePixelRatio;
+      canvas.height = window.innerHeight * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+
+    function spawnTraffic() {
+      state.traffic = Array.from({ length: 14 }, () => ({
+        x: (Math.random() - 0.5) * 900,
+        y: (Math.random() - 0.5) * 900,
+        color: ["#a855f7", "#10b981", "#f59e0b", "#64748b"][Math.floor(Math.random() * 4)]
+      }));
+    }
+
+    document.getElementById("startDriveBtn").onclick = () => {
+      document.getElementById("garageScreen").classList.remove("active");
+      document.getElementById("gameWrap").classList.add("active");
+      document.getElementById("hudName").textContent = state.name;
+      resize();
+      spawnTraffic();
+      requestAnimationFrame(loop);
+    };
+
+    const bindHold = (id, key) => {
+      const btn = document.getElementById(id);
+      const down = (e) => { e.preventDefault(); input[key] = true; btn.classList.add("active"); };
+      const up = () => { input[key] = false; btn.classList.remove("active"); };
+      ["pointerdown", "touchstart", "mousedown"].forEach(ev => btn.addEventListener(ev, down, { passive: false }));
+      ["pointerup", "pointercancel", "touchend", "mouseup", "mouseleave"].forEach(ev => btn.addEventListener(ev, up));
+    };
+    bindHold("btnLeft", "left");
+    bindHold("btnRight", "right");
+    bindHold("btnGas", "gas");
+    bindHold("btnRev", "rev");
+
+    window.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft" || e.key === "a") input.left = true;
+      if (e.key === "ArrowRight" || e.key === "d") input.right = true;
+      if (e.key === "ArrowUp" || e.key === "w") input.gas = true;
+      if (e.key === "ArrowDown" || e.key === "s") input.rev = true;
+    });
+    window.addEventListener("keyup", e => {
+      if (e.key === "ArrowLeft" || e.key === "a") input.left = false;
+      if (e.key === "ArrowRight" || e.key === "d") input.right = false;
+      if (e.key === "ArrowUp" || e.key === "w") input.gas = false;
+      if (e.key === "ArrowDown" || e.key === "s") input.rev = false;
+    });
+
+    const mapModal = document.getElementById("mapModal");
+    const settingsModal = document.getElementById("settingsModal");
+
+    document.getElementById("openMapBtn").onclick = () => { mapModal.classList.add("open"); drawMap(); };
+    document.getElementById("closeMapBtn").onclick = () => mapModal.classList.remove("open");
+
+    document.getElementById("openSettingsBtn").onclick = () => settingsModal.classList.add("open");
+    document.getElementById("closeSettingsBtn").onclick = () => {
+      state.trafficMode = document.getElementById("trafficSelect").value;
+      settingsModal.classList.remove("open");
+    };
+    document.getElementById("garageFromGameBtn").onclick = () => {
+      settingsModal.classList.remove("open");
+      document.getElementById("gameWrap").classList.remove("active");
+      showScreen("garageScreen");
+    };
+
+    function drawMap() {
+      const mc = document.getElementById("mapCanvas");
+      const mctx = mc.getContext("2d");
+      mctx.clearRect(0, 0, mc.width, mc.height);
+      mctx.strokeStyle = "#1e293b";
+      for (let i = 0; i <= 260; i += 26) {
+        mctx.beginPath(); mctx.moveTo(i, 0); mctx.lineTo(i, 260); mctx.stroke();
+        mctx.beginPath(); mctx.moveTo(0, i); mctx.lineTo(260, i); mctx.stroke();
+      }
+      state.traffic.forEach(t => {
+        mctx.fillStyle = t.color;
+        mctx.fillRect(130 + t.x * 0.22, 130 + t.y * 0.22, 6, 6);
+      });
+      mctx.fillStyle = "#38bdf8";
+      mctx.beginPath();
+      mctx.arc(130 + state.x * 0.22, 130 + state.y * 0.22, 6, 0, Math.PI * 2);
+      mctx.fill();
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      const turn = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      const accel = (input.gas ? 1 : 0) - (input.rev ? 0.75 : 0);
+      const speedNow = Math.hypot(state.vx, state.vy);
+
+      if (speedNow > 5 || accel !== 0) {
+        state.angle += turn * 2.4 * dt * (accel < 0 ? -1 : 1);
+      }
+
+      const thrust = accel * 260 * state.speedMult;
+      state.vx += Math.sin(state.angle) * thrust * dt;
+      state.vy -= Math.cos(state.angle) * thrust * dt;
+      state.vx *= Math.pow(0.28, dt);
+      state.vy *= Math.pow(0.28, dt);
+
+      state.x = Math.max(-520, Math.min(520, state.x + state.vx * dt));
+      state.y = Math.max(-520, Math.min(520, state.y + state.vy * dt));
+
+      const kmh = Math.round(Math.hypot(state.vx, state.vy) * 0.45);
+      document.getElementById("hudSpeed").textContent = kmh;
+      if (kmh > 10) {
+        state.score += Math.round(dt * kmh * 0.15);
+        document.getElementById("hudScore").textContent = state.score;
+      }
+
+      const w = window.innerWidth, h = window.innerHeight;
+      ctx.fillStyle = "#0b1322";
+      ctx.fillRect(0, 0, w, h);
+
+      // Pseudo-3D grid ground
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      const grid = 90;
+      const offX = -(state.x % grid);
+      const offY = -(state.y % grid);
+      for (let gx = offX - grid; gx < w + grid; gx += grid) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+      }
+      for (let gy = offY - grid; gy < h + grid; gy += grid) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+      }
+
+      // Traffic
+      state.traffic.forEach(t => {
+        const sx = w / 2 + (t.x - state.x);
+        const sy = h / 2 + (t.y - state.y);
+        ctx.fillStyle = t.color;
+        ctx.fillRect(sx - 14, sy - 24, 28, 48);
+      });
+
+      // Player car (3D shadow + body)
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(state.angle);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(-19, -25, 38, 56);
+      ctx.fillStyle = state.color;
+      ctx.fillRect(-17, -30, 34, 60);
+      ctx.fillStyle = "#bae6fd";
+      ctx.fillRect(-12, -20, 24, 14);
+      ctx.restore();
+
+      requestAnimationFrame(loop);
+    }
+  </script>
+</body>
+</html>
